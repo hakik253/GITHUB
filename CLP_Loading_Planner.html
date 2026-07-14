@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLP 컨테이너 로딩 플래너</title>
+<style>
+  :root {
+    --surface-1:      #fcfcfb;
+    --page-plane:     #f9f9f7;
+    --text-primary:   #0b0b0b;
+    --text-secondary: #52514e;
+    --muted:          #898781;
+    --gridline:       #e1e0d9;
+    --baseline:       #c3c2b7;
+    --border:         rgba(11,11,11,0.10);
+
+    --series-1: #2a78d6;
+    --series-2: #1baf7a;
+    --series-3: #eda100;
+    --series-4: #008300;
+    --series-5: #4a3aa7;
+    --series-6: #e34948;
+    --series-7: #e87ba4;
+    --series-8: #eb6834;
+
+    --good: #0ca30c;
+    --warning: #fab219;
+    --serious: #ec835a;
+    --critical: #d03b3b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface-1:      #1a1a19;
+      --page-plane:     #0d0d0d;
+      --text-primary:   #ffffff;
+      --text-secondary: #c3c2b7;
+      --muted:          #898781;
+      --gridline:       #2c2c2a;
+      --baseline:       #383835;
+      --border:         rgba(255,255,255,0.10);
+
+      --series-1: #3987e5;
+      --series-2: #199e70;
+      --series-3: #c98500;
+      --series-4: #008300;
+      --series-5: #9085e9;
+      --series-6: #e66767;
+      --series-7: #d55181;
+      --series-8: #d95926;
+
+      --good: #0ca30c;
+      --warning: #fab219;
+      --serious: #ec835a;
+      --critical: #d03b3b;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--page-plane);
+    color: var(--text-primary);
+  }
+  .app {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 24px 20px 80px;
+  }
+  header h1 {
+    font-size: 20px;
+    margin: 0 0 2px;
+  }
+  header p {
+    margin: 0 0 20px;
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+  section {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin-bottom: 16px;
+  }
+  section > h2 {
+    font-size: 14px;
+    margin: 0 0 12px;
+    color: var(--text-primary);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  th, td {
+    padding: 6px 8px;
+    text-align: left;
+    border-bottom: 1px solid var(--gridline);
+  }
+  th {
+    color: var(--muted);
+    font-weight: 500;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .02em;
+  }
+  td input[type="text"], td input[type="number"] {
+    width: 100%;
+    border: 1px solid var(--border);
+    background: var(--surface-1);
+    color: var(--text-primary);
+    border-radius: 5px;
+    padding: 5px 6px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  td input[type="number"] { width: 72px; }
+  .swatch {
+    width: 12px; height: 12px;
+    border-radius: 3px;
+    display: inline-block;
+    flex: none;
+  }
+  .oog-cell { text-align: center; }
+  .row-warn { outline: 1px solid var(--warning); }
+  .warn-text {
+    color: var(--warning);
+    font-size: 11px;
+  }
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--page-plane);
+    color: var(--text-primary);
+    border-radius: 7px;
+    padding: 7px 12px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .btn.primary {
+    background: var(--series-1);
+    border-color: var(--series-1);
+    color: #fff;
+  }
+  .btn.danger { color: var(--critical); }
+  .toolbar {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+    align-items: center;
+  }
+  select.btn { cursor: pointer; }
+
+  .ref-table td, .ref-table th { font-variant-numeric: tabular-nums; }
+
+  .headline {
+    font-size: 15px;
+    font-weight: 600;
+    margin-bottom: 12px;
+  }
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  .gauge .label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-bottom: 6px;
+  }
+  .gauge .bar-track {
+    height: 10px;
+    background: var(--gridline);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .gauge .bar-fill {
+    height: 100%;
+    border-radius: 6px;
+  }
+  .gauge .pct {
+    margin-top: 4px;
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .warnings { margin-top: 6px; }
+  .warnings .w {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    font-size: 12.5px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    margin-bottom: 6px;
+    background: var(--page-plane);
+    border-left: 3px solid var(--critical);
+    color: var(--text-primary);
+  }
+  .warnings .w.warning-tone { border-left-color: var(--warning); }
+  .warnings .w.good-tone { border-left-color: var(--good); }
+
+  .viz-wrap {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .scene-col { flex: 1 1 480px; min-width: 280px; }
+  #scene3d {
+    perspective: 1400px;
+    height: 380px;
+    position: relative;
+    background: var(--page-plane);
+    border-radius: 8px;
+    overflow: hidden;
+    cursor: grab;
+    touch-action: none;
+  }
+  #scene3d.dragging { cursor: grabbing; }
+  #world3d {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform-style: preserve-3d;
+  }
+  .cuboid {
+    position: absolute;
+    top: 0; left: 0;
+    transform-style: preserve-3d;
+  }
+  .face {
+    position: absolute;
+    top: 0; left: 0;
+    border: 1px solid rgba(0,0,0,0.18);
+    box-sizing: border-box;
+  }
+  .face.wire {
+    background: rgba(130,150,170,0.05);
+    border: 1px dashed var(--baseline);
+  }
+  .face.top    { filter: brightness(1.2); }
+  .face.front  { filter: brightness(1.0); }
+  .face.back   { filter: brightness(0.85); }
+  .face.left   { filter: brightness(0.78); }
+  .face.right  { filter: brightness(0.92); }
+  .face.bottom { filter: brightness(0.62); }
+  .scene-caption {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 8px;
+  }
+  .scene-hint {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .legend {
+    flex: 0 0 240px;
+    font-size: 12px;
+    max-height: 420px;
+    overflow-y: auto;
+  }
+  .legend .item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--gridline);
+  }
+  .legend .item .txt { color: var(--text-secondary); }
+  .legend .item .txt b { color: var(--text-primary); }
+  .viz-disclaimer {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 10px;
+  }
+
+  .bins-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+
+  footer.foot-note {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+  @media print {
+    .no-print { display: none !important; }
+    body { background: #fff; }
+    section { border: none; box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>CLP 컨테이너 로딩 플래너</h1>
+    <p>화물 목록만 입력하면 DRY / Flat Rack(FR)을 조합해 최소 컨테이너 수량을 자동 계산합니다. OOG(초과 화물) 대응 포함.</p>
+  </header>
+
+  <section>
+    <h2>1. 화물 목록</h2>
+    <table>
+      <thead>
+        <tr>
+          <th></th>
+          <th>품명</th>
+          <th>수량</th>
+          <th>L (cm)</th>
+          <th>W (cm)</th>
+          <th>H (cm)</th>
+          <th>단중 (kg)</th>
+          <th class="oog-cell">OOG</th>
+          <th class="oog-cell">Stackable</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="cargoBody"></tbody>
+    </table>
+    <div class="toolbar no-print">
+      <button class="btn primary" id="addRowBtn">+ 화물 추가</button>
+      <button class="btn" id="sampleBtn">예시 데이터 불러오기</button>
+      <button class="btn" id="clearBtn">전체 삭제</button>
+      <span style="flex:1"></span>
+      <button class="btn" id="exportBtn">내보내기 (Excel)</button>
+      <button class="btn" id="importBtn">가져오기 (Excel)</button>
+      <input type="file" id="importFile" accept=".xlsx" style="display:none;">
+      <button class="btn" id="printBtn">인쇄 / PDF</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. 컨테이너 규격 참고</h2>
+    <table class="ref-table">
+      <thead>
+        <tr><th>타입</th><th>내부 L</th><th>내부 W</th><th>내부/참고 H</th><th>최대 적재중량</th><th>바닥 면적</th></tr>
+      </thead>
+      <tbody id="refBody"></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>3. 최적 컨테이너 조합</h2>
+    <div class="headline" id="planHeadline">화물을 입력하면 추천 조합이 계산됩니다.</div>
+    <table>
+      <thead>
+        <tr><th>#</th><th>컨테이너</th><th>적재 화물</th><th>중량</th><th>바닥 면적 활용률</th></tr>
+      </thead>
+      <tbody id="planBinsBody"></tbody>
+    </table>
+    <div class="summary-grid" id="summaryGrid" style="margin-top:14px;"></div>
+    <div class="warnings" id="planWarnings"></div>
+    <div class="viz-disclaimer">※ 본 추천 조합은 휴리스틱(경험적) 3D 적재 알고리즘 결과이며, 실제 최적해(수학적 최소값)를 보장하지 않습니다. 최종 적재는 화물 특성, 무게중심, 라싱/고박 규정에 따라 전문가 검토가 필요합니다.</div>
+  </section>
+
+  <section>
+    <h2>4. 3D 적재 뷰</h2>
+    <div class="bins-toolbar no-print">
+      <label for="binSelect" style="font-size:12px; color:var(--text-secondary);">컨테이너 선택</label>
+      <select class="btn" id="binSelect"></select>
+      <button class="btn" id="resetViewBtn">시점 초기화</button>
+    </div>
+    <div class="viz-wrap">
+      <div class="scene-col">
+        <div id="scene3d"><div id="world3d"></div></div>
+        <div class="scene-caption" id="scene3dCaption"></div>
+        <div class="scene-hint">마우스(또는 손가락)로 드래그하면 시점이 회전합니다.</div>
+      </div>
+      <div class="legend" id="legend3d"></div>
+    </div>
+  </section>
+
+  <footer class="foot-note">
+    ※ 컨테이너 규격은 업계 일반 참고치이며 선사·제작사별로 실제 규격이 다를 수 있습니다. 선적 전 반드시 해당 선사 및 컨테이너 실측 스펙을 확인하시기 바랍니다.<br>
+    ※ FR(Flat Rack) 컨테이너는 측벽/지붕이 없어 폭·높이 초과 화물(OOG)을 적재할 수 있으며, 초과분은 선사 승인 및 라싱 계획이 별도로 필요합니다.
+  </footer>
+</div>
+
+<script>
+const SERIES = ['--series-1','--series-2','--series-3','--series-4','--series-5','--series-6','--series-7','--series-8'];
+const LABEL = { '20DRY':'20FT DRY', '40DRY':'40FT DRY', '40HC':'40FT HC', '20FR':'20FT FR', '40FR':'40FT FR' };
+
+const CONTAINERS = {
+  '20DRY': { label: '20FT Dry (20GP)', type: 'DRY', L: 589.8,  W: 235.2, H: 239.3, maxPayload: 28180, tare: 2300, teu: 1 },
+  '40DRY': { label: '40FT Dry (40GP)', type: 'DRY', L: 1203.2, W: 235.2, H: 239.3, maxPayload: 26580, tare: 3900, teu: 2 },
+  '40HC':  { label: '40FT High Cube (40HC)', type: 'DRY', L: 1203.2, W: 235.2, H: 269.8, maxPayload: 28560, tare: 3940, teu: 2 },
+  '20FR':  { label: '20FT Flat Rack (20FR)', type: 'FR', L: 589.1,  W: 220.9, H: 200.0, maxPayload: 28460, tare: 2820, teu: 1 },
+  '40FR':  { label: '40FT Flat Rack (40FR)', type: 'FR', L: 1201.0, W: 213.6, H: 200.0, maxPayload: 40000, tare: 5450, teu: 2 },
+};
+const DRY_REF = CONTAINERS['40HC'];
+const MAX_UNITS = 600;
+const MAX_BINS_PER_PASS = 25;
+
+let state = {
+  items: [],
+  idCounter: 0,
+  planResult: null,
+  selectedBinIndex: 0,
+};
+
+function uid() { state.idCounter += 1; return state.idCounter; }
+
+function newItem(overrides) {
+  return Object.assign({
+    id: uid(),
+    desc: '',
+    qty: 1,
+    L: 100, W: 100, H: 100,
+    weight: 100,
+    oog: false,
+    stackable: false,
+  }, overrides || {});
+}
+
+function colorVarFor(id) { return `var(${SERIES[id % SERIES.length]})`; }
+
+function escapeAttr(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+}
+
+function itemNeedsOOG(item) {
+  return item.L > DRY_REF.L || item.W > DRY_REF.W || item.H > DRY_REF.H;
+}
+
+/* ---------- cargo table ---------- */
+
+function renderCargoTable() {
+  const body = document.getElementById('cargoBody');
+  body.innerHTML = '';
+  state.items.forEach(item => {
+    const tr = document.createElement('tr');
+    const needsOOG = itemNeedsOOG(item);
+    if (needsOOG && !item.oog) tr.classList.add('row-warn');
+
+    tr.innerHTML = `
+      <td><span class="swatch" style="background:${colorVarFor(item.id)}"></span></td>
+      <td><input type="text" data-field="desc" value="${escapeAttr(item.desc)}" placeholder="품명"></td>
+      <td><input type="number" data-field="qty" min="1" value="${item.qty}"></td>
+      <td><input type="number" data-field="L" min="1" value="${item.L}"></td>
+      <td><input type="number" data-field="W" min="1" value="${item.W}"></td>
+      <td><input type="number" data-field="H" min="1" value="${item.H}"></td>
+      <td><input type="number" data-field="weight" min="0" value="${item.weight}"></td>
+      <td class="oog-cell"><input type="checkbox" data-field="oog" ${item.oog ? 'checked' : ''}></td>
+      <td class="oog-cell"><input type="checkbox" data-field="stackable" ${item.stackable ? 'checked' : ''}></td>
+      <td><button class="btn danger no-print" data-action="del">삭제</button></td>
+    `;
+    body.appendChild(tr);
+    if (needsOOG && !item.oog) {
+      const warnRow = document.createElement('tr');
+      warnRow.innerHTML = `<td></td><td colspan="9" class="warn-text">표준 DRY 최대 규격(40HC) 초과 — 자동으로 FR + OOG 처리됩니다. OOG 체크를 권장합니다.</td>`;
+      body.appendChild(warnRow);
+    }
+
+    tr.querySelectorAll('input').forEach(input => {
+      input.addEventListener('input', () => {
+        const field = input.dataset.field;
+        let val = input.type === 'checkbox' ? input.checked : input.value;
+        if (input.type === 'number') val = parseFloat(val) || 0;
+        item[field] = val;
+        renderAll(false);
+      });
+    });
+    tr.querySelector('[data-action="del"]').addEventListener('click', () => {
+      state.items = state.items.filter(i => i.id !== item.id);
+      renderAll();
+    });
+  });
+}
+
+/* ---------- reference spec table ---------- */
+
+function renderRefTable() {
+  const body = document.getElementById('refBody');
+  body.innerHTML = Object.entries(CONTAINERS).map(([key, c]) => `
+    <tr>
+      <td>${c.label}</td>
+      <td>${c.L.toLocaleString('ko-KR')} cm</td>
+      <td>${c.W.toLocaleString('ko-KR')} cm</td>
+      <td>${c.H.toLocaleString('ko-KR')} cm${c.type === 'FR' ? ' (참고)' : ''}</td>
+      <td>${c.maxPayload.toLocaleString('ko-KR')} kg</td>
+      <td>${(c.L * c.W / 10000).toFixed(1)} m²</td>
+    </tr>`).join('');
+}
+
+/* ---------- packing engine ---------- */
+
+function expandUnits(items) {
+  const units = [];
+  items.forEach(item => {
+    for (let i = 0; i < item.qty; i++) {
+      units.push({
+        uid: `${item.id}-${i}`,
+        srcId: item.id,
+        desc: item.desc,
+        L: item.L, W: item.W, H: item.H,
+        weight: item.weight,
+        oog: item.oog,
+        stackable: item.stackable,
+      });
+    }
+  });
+  return units;
+}
+
+// Single-container 3D-ish packer: floor placement via Shelf-FFDH, plus
+// vertical stacking of items that share a footprint slot with headroom.
+function packSingleContainer(units, c) {
+  // FR's H is only a loading-height reference (no roof), but it is still used
+  // as the stacking cap for ordinary cargo — otherwise the packer would stack
+  // boxes to an unrealistic height instead of spreading across more containers.
+  // A single OOG unit may still exceed it (handled when a column is opened).
+  const heightLimit = c.H;
+  const sorted = [...units].sort((a, b) =>
+    (Number(b.oog) - Number(a.oog)) || (b.L * b.W - a.L * a.W) || (b.H - a.H));
+
+  const columns = [];
+  const shelves = [];
+  const placed = [], leftover = [];
+  let usedWeight = 0;
+  let shelfNextY = 0;
+
+  sorted.forEach(u => {
+    if (usedWeight + u.weight > c.maxPayload + 1e-6) { leftover.push(u); return; }
+
+    let col = null;
+    if (u.stackable) {
+      for (const cand of columns) {
+        if (cand.stackable && cand.tier < 2 &&
+            u.L <= cand.L + 1e-6 && u.W <= cand.W + 1e-6 && cand.topZ + u.H <= heightLimit + 1e-6) {
+          if (!col || cand.topZ < col.topZ) col = cand;
+        }
+      }
+    }
+    if (col) {
+      placed.push({ ...u, x: col.x, y: col.y, z: col.topZ, footL: col.L, footW: col.W });
+      col.topZ += u.H;
+      col.tier += 1;
+      usedWeight += u.weight;
+      return;
+    }
+
+    let shelf = shelves.find(s => s.used + u.L <= c.L + 1e-6 && u.W <= s.height + 1e-6);
+    let x, y;
+    if (shelf) {
+      x = shelf.used; y = shelf.y;
+      shelf.used += u.L;
+    } else if (shelfNextY + u.W <= c.W + 1e-6) {
+      shelf = { y: shelfNextY, height: u.W, used: u.L };
+      shelves.push(shelf);
+      x = 0; y = shelfNextY;
+      shelfNextY += u.W;
+    } else if (u.oog) {
+      shelf = { y: shelfNextY, height: u.W, used: u.L };
+      shelves.push(shelf);
+      x = 0; y = shelfNextY;
+      shelfNextY += u.W;
+    } else {
+      leftover.push(u);
+      return;
+    }
+
+    columns.push({ x, y, L: u.L, W: u.W, topZ: u.H, stackable: u.stackable, tier: 1 });
+    placed.push({ ...u, x, y, z: 0, footL: u.L, footW: u.W });
+    usedWeight += u.weight;
+  });
+
+  return { placed, leftover, usedWeight };
+}
+
+function adaptivePack(units, candidateKeys) {
+  let remaining = [...units];
+  const bins = [];
+  let guard = 0;
+  while (remaining.length && guard < MAX_BINS_PER_PASS) {
+    guard++;
+    let best = null;
+    candidateKeys.forEach(key => {
+      const c = CONTAINERS[key];
+      const { placed, leftover } = packSingleContainer(remaining, c);
+      if (!placed.length) return;
+      if (!best || placed.length > best.placed.length ||
+          (placed.length === best.placed.length && c.teu < best.c.teu)) {
+        best = { key, c, placed, leftover };
+      }
+    });
+    if (!best) break;
+    bins.push({ key: best.key, spec: best.c, placed: best.placed });
+    remaining = best.leftover;
+  }
+  return { bins, remaining };
+}
+
+function summarizeUnits(units) {
+  const map = new Map();
+  units.forEach(u => {
+    const key = u.desc || '(무명)';
+    map.set(key, (map.get(key) || 0) + 1);
+  });
+  return Array.from(map.entries()).map(([desc, count]) => `${desc} × ${count}`).join(', ');
+}
+
+function planCombination(items) {
+  let allUnits = expandUnits(items).map(u => ({ ...u, effOog: u.oog || itemNeedsOOG(u) }));
+  let truncated = false;
+  if (allUnits.length > MAX_UNITS) {
+    allUnits = allUnits.slice(0, MAX_UNITS);
+    truncated = true;
+  }
+
+  const maxPayloadAny = Math.max(...Object.values(CONTAINERS).map(c => c.maxPayload));
+  const impossible = allUnits.filter(u => u.weight > maxPayloadAny);
+  const feasible = allUnits.filter(u => u.weight <= maxPayloadAny);
+
+  const oogUnits = feasible.filter(u => u.effOog);
+  let normalPool = feasible.filter(u => !u.effOog);
+  const bins = [];
+
+  if (oogUnits.length) {
+    let remainingOog = [...oogUnits];
+    let pool = [...normalPool];
+    let guard = 0;
+    while (remainingOog.length && guard < MAX_BINS_PER_PASS) {
+      guard++;
+      let best = null;
+      ['20FR', '40FR'].forEach(key => {
+        const c = CONTAINERS[key];
+        const attempt = [...remainingOog, ...pool].map(u => ({ ...u, oog: u.effOog }));
+        const { placed } = packSingleContainer(attempt, c);
+        const placedOogCount = placed.filter(p => p.effOog).length;
+        if (placedOogCount === 0) return;
+        if (!best || placedOogCount > best.placedOogCount ||
+            (placedOogCount === best.placedOogCount && placed.length > best.placed.length) ||
+            (placedOogCount === best.placedOogCount && placed.length === best.placed.length && c.teu < best.c.teu)) {
+          best = { key, c, placed, placedOogCount };
+        }
+      });
+      if (!best) break;
+      bins.push({ key: best.key, spec: best.c, placed: best.placed });
+      const placedIds = new Set(best.placed.map(p => p.uid));
+      remainingOog = remainingOog.filter(u => !placedIds.has(u.uid));
+      pool = pool.filter(u => !placedIds.has(u.uid));
+    }
+    normalPool = pool;
+  }
+
+  const { bins: dryBins, remaining } = adaptivePack(normalPool, ['20DRY', '40DRY', '40HC']);
+  bins.push(...dryBins);
+
+  return { bins, impossible, unplaced: remaining, truncated };
+}
+
+/* ---------- plan (section 3) ---------- */
+
+function gaugeStatus(pct) {
+  if (pct > 100) return 'critical';
+  if (pct >= 90) return 'warning';
+  return 'good';
+}
+
+function renderPlan() {
+  const result = planCombination(state.items);
+  state.planResult = result;
+  if (state.selectedBinIndex >= result.bins.length) state.selectedBinIndex = 0;
+
+  const counts = {};
+  result.bins.forEach(b => counts[b.key] = (counts[b.key] || 0) + 1);
+  const parts = Object.keys(counts).map(k => `${LABEL[k]} × ${counts[k]}`);
+  document.getElementById('planHeadline').textContent = result.bins.length
+    ? `추천 조합: ${parts.join(' + ')}  (총 ${result.bins.length}대)`
+    : '화물을 입력하면 추천 조합이 계산됩니다.';
+
+  const tbody = document.getElementById('planBinsBody');
+  tbody.innerHTML = result.bins.map((b, i) => {
+    const w = b.placed.reduce((s, p) => s + p.weight, 0);
+    const wPct = b.spec.maxPayload ? (w / b.spec.maxPayload * 100).toFixed(1) : '0.0';
+    const footprint = b.placed.reduce((s, p) => s + p.footL * p.footW, 0);
+    const areaPct = (footprint / (b.spec.L * b.spec.W) * 100).toFixed(1);
+    return `<tr>
+      <td>#${i + 1}</td>
+      <td>${LABEL[b.key]}</td>
+      <td>${b.placed.length}건</td>
+      <td>${w.toLocaleString('ko-KR')} kg (${wPct}%)</td>
+      <td>${areaPct}%</td>
+    </tr>`;
+  }).join('') || `<tr><td colspan="5" style="color:var(--muted)">배치된 컨테이너가 없습니다.</td></tr>`;
+
+  const totalWeight = state.items.reduce((s, i) => s + i.qty * i.weight, 0);
+  const totalCount = state.items.reduce((s, i) => s + i.qty, 0);
+  const totalVolume = state.items.reduce((s, i) => s + i.qty * i.L * i.W * i.H, 0) / 1e6;
+  const totalCapacity = result.bins.reduce((s, b) => s + b.spec.maxPayload, 0);
+  const totalContVolume = result.bins.reduce((s, b) => s + (b.spec.L * b.spec.W * b.spec.H) / 1e6, 0);
+  const weightPct = totalCapacity ? (totalWeight / totalCapacity * 100) : 0;
+  const volPct = totalContVolume ? (totalVolume / totalContVolume * 100) : 0;
+
+  const gauges = [
+    { label: '총 중량', value: `${totalWeight.toLocaleString('ko-KR')} kg / ${totalCapacity.toLocaleString('ko-KR')} kg`, pct: weightPct },
+    { label: '총 체적 (참고치)', value: `${totalVolume.toFixed(1)} m³ / ${totalContVolume.toFixed(1)} m³`, pct: volPct },
+  ];
+  const grid = document.getElementById('summaryGrid');
+  grid.innerHTML = gauges.map(g => {
+    const status = gaugeStatus(g.pct);
+    const clamped = Math.min(g.pct, 100);
+    return `<div class="gauge">
+      <div class="label"><span>${g.label}</span><span>${g.value}</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${clamped}%; background:var(--${status})"></div></div>
+      <div class="pct">${g.pct.toFixed(1)}%</div>
+    </div>`;
+  }).join('') + `<div class="gauge">
+      <div class="label"><span>화물 / 컨테이너</span><span>총 ${totalCount}건 / ${result.bins.length}대</span></div>
+    </div>`;
+
+  const warnings = [];
+  if (result.truncated) warnings.push({ tone: 'warning', text: `화물 수량이 많아 최초 ${MAX_UNITS}건까지만 계산에 반영했습니다.` });
+  if (result.impossible.length) warnings.push({ tone: 'critical', text: `${summarizeUnits(result.impossible)} 화물은 중량이 모든 컨테이너의 최대 적재중량을 초과하여 적재할 수 없습니다.` });
+  if (result.unplaced.length) warnings.push({ tone: 'critical', text: `${summarizeUnits(result.unplaced)} 화물을 컨테이너 ${MAX_BINS_PER_PASS}대 이내로 배치하지 못했습니다. 화물 구성을 나누어 검토하세요.` });
+  state.items.forEach(item => {
+    if (!item.oog && itemNeedsOOG(item)) {
+      warnings.push({ tone: 'warning', text: `"${item.desc || '(무명)'}" 화물은 표준 DRY 최대 규격(40HC)도 초과해 자동으로 FR + OOG로 처리되었습니다. 목록에서 OOG 체크를 권장합니다.` });
+    }
+  });
+
+  const wrap = document.getElementById('planWarnings');
+  wrap.innerHTML = warnings.length
+    ? warnings.map(w => `<div class="w${w.tone === 'warning' ? ' warning-tone' : ''}">⚠ ${w.text}</div>`).join('')
+    : '<div class="w good-tone">✓ 특이 경고 사항이 없습니다.</div>';
+
+  renderBinSelector(result.bins);
+  render3D();
+}
+
+/* ---------- 3D view (section 4) ---------- */
+
+function renderBinSelector(bins) {
+  const sel = document.getElementById('binSelect');
+  sel.innerHTML = bins.length
+    ? bins.map((b, i) => `<option value="${i}">#${i + 1} ${LABEL[b.key]}</option>`).join('')
+    : '<option value="0">표시할 컨테이너 없음</option>';
+  sel.value = state.selectedBinIndex;
+}
+
+function makeCuboid({ L, H, W, x, y, z, colorVar, wireframe, title }) {
+  const el = document.createElement('div');
+  el.className = 'cuboid';
+  el.style.transform = `translate3d(${x}px, ${-z}px, ${y}px)`;
+  if (title) el.title = title;
+
+  const faces = [
+    { cls: 'face front',  w: L, h: H, t: `translateZ(${W / 2}px)` },
+    { cls: 'face back',   w: L, h: H, t: `translateZ(${-W / 2}px) rotateY(180deg)` },
+    { cls: 'face left',   w: W, h: H, t: `rotateY(-90deg) translateZ(${L / 2}px)` },
+    { cls: 'face right',  w: W, h: H, t: `rotateY(90deg) translateZ(${L / 2}px)` },
+    { cls: 'face top',    w: L, h: W, t: `rotateX(90deg) translateZ(${H / 2}px)` },
+    { cls: 'face bottom', w: L, h: W, t: `rotateX(-90deg) translateZ(${H / 2}px)` },
+  ];
+  faces.forEach(f => {
+    const face = document.createElement('div');
+    face.className = f.cls + (wireframe ? ' wire' : '');
+    face.style.width = f.w + 'px';
+    face.style.height = f.h + 'px';
+    face.style.marginLeft = (-f.w / 2) + 'px';
+    face.style.marginTop = (-f.h / 2) + 'px';
+    face.style.transform = f.t;
+    if (!wireframe && colorVar) { face.style.background = colorVar; face.style.opacity = '0.9'; }
+    el.appendChild(face);
+  });
+  return el;
+}
+
+function render3D() {
+  const world = document.getElementById('world3d');
+  world.innerHTML = '';
+  const bins = state.planResult ? state.planResult.bins : [];
+  const bin = bins[state.selectedBinIndex];
+  const legend = document.getElementById('legend3d');
+
+  if (!bin) {
+    document.getElementById('scene3dCaption').textContent = '표시할 컨테이너가 없습니다. 화물을 추가해 주세요.';
+    legend.innerHTML = '';
+    return;
+  }
+
+  const c = bin.spec;
+  const scale = 260 / Math.max(c.L, c.W, c.H);
+  const center = { x: c.L * scale / 2, y: c.W * scale / 2, z: c.H * scale / 2 };
+
+  world.appendChild(makeCuboid({
+    L: c.L * scale, H: c.H * scale, W: c.W * scale,
+    x: 0, y: 0, z: 0,
+    wireframe: true,
+  }));
+
+  bin.placed.forEach(p => {
+    const cx = (p.x + p.footL / 2) * scale - center.x;
+    const cy = (p.y + p.footW / 2) * scale - center.y;
+    const cz = (p.z + p.H / 2) * scale - center.z;
+    world.appendChild(makeCuboid({
+      L: p.footL * scale, H: p.H * scale, W: p.footW * scale,
+      x: cx, y: cy, z: cz,
+      colorVar: colorVarFor(p.srcId),
+      title: `${p.desc || '(무명)'}\n${p.L}×${p.W}×${p.H} cm / ${p.weight} kg${p.oog ? ' · OOG' : ''}${p.stackable ? ' · Stackable' : ''}`,
+    }));
+  });
+
+  document.getElementById('scene3dCaption').textContent =
+    `#${state.selectedBinIndex + 1} ${LABEL[bin.key]} — ${c.L}×${c.W}×${c.H} cm / 적재중량 ${bin.placed.reduce((s, p) => s + p.weight, 0).toLocaleString('ko-KR')} kg`;
+
+  const bySrc = new Map();
+  bin.placed.forEach(p => {
+    if (!bySrc.has(p.srcId)) bySrc.set(p.srcId, { desc: p.desc, L: p.L, W: p.W, H: p.H, weight: p.weight, oog: p.oog, stackable: p.stackable, count: 0 });
+    bySrc.get(p.srcId).count++;
+  });
+  legend.innerHTML = Array.from(bySrc.entries()).map(([srcId, info]) => `
+    <div class="item">
+      <span class="swatch" style="background:${colorVarFor(srcId)}"></span>
+      <span class="txt"><b>${escapeAttr(info.desc || '(무명)')}</b> × ${info.count}<br>${info.L}×${info.W}×${info.H}cm / ${info.weight}kg${info.oog ? ' · OOG' : ''}${info.stackable ? ' · Stackable' : ''}</span>
+    </div>`).join('') || '<div class="item"><span class="txt">이 컨테이너에 배치된 화물이 없습니다.</span></div>';
+}
+
+let rot = { x: -25, y: -35 };
+function applyRotation() {
+  document.getElementById('world3d').style.transform = `rotateX(${rot.x}deg) rotateY(${rot.y}deg)`;
+}
+(function setupDrag() {
+  const scene = document.getElementById('scene3d');
+  let dragging = false, last = null;
+  scene.addEventListener('pointerdown', e => {
+    dragging = true; last = { x: e.clientX, y: e.clientY };
+    scene.setPointerCapture(e.pointerId);
+    scene.classList.add('dragging');
+  });
+  scene.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const dx = e.clientX - last.x, dy = e.clientY - last.y;
+    last = { x: e.clientX, y: e.clientY };
+    rot.y += dx * 0.4;
+    rot.x = Math.max(-85, Math.min(85, rot.x - dy * 0.4));
+    applyRotation();
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(evt =>
+    scene.addEventListener(evt, () => { dragging = false; scene.classList.remove('dragging'); }));
+})();
+
+document.getElementById('binSelect').addEventListener('change', (e) => {
+  state.selectedBinIndex = parseInt(e.target.value, 10) || 0;
+  render3D();
+});
+document.getElementById('resetViewBtn').addEventListener('click', () => {
+  rot = { x: -25, y: -35 };
+  applyRotation();
+});
+
+/* ---------- top-level render ---------- */
+
+function renderAll(rebuildTable = true) {
+  if (rebuildTable) renderCargoTable();
+  renderPlan();
+}
+
+document.getElementById('addRowBtn').addEventListener('click', () => {
+  state.items.push(newItem({ desc: '', qty: 1, L: 100, W: 100, H: 100, weight: 100 }));
+  renderAll();
+});
+
+document.getElementById('clearBtn').addEventListener('click', () => {
+  if (state.items.length && !confirm('모든 화물 목록을 삭제하시겠습니까?')) return;
+  state.items = [];
+  renderAll();
+});
+
+document.getElementById('sampleBtn').addEventListener('click', () => {
+  state.items = [
+    newItem({ desc: '팔레트 화물', qty: 8, L: 110, W: 110, H: 120, weight: 350, stackable: true }),
+    newItem({ desc: '기계 설비 (OOG)', qty: 1, L: 420, W: 260, H: 210, weight: 8500, oog: true, stackable: false }),
+    newItem({ desc: '철제 프레임', qty: 6, L: 300, W: 150, H: 90, weight: 1200, stackable: false }),
+    newItem({ desc: '박스 화물', qty: 20, L: 80, W: 60, H: 60, weight: 90, stackable: true }),
+  ];
+  renderAll();
+});
+
+document.getElementById('printBtn').addEventListener('click', () => window.print());
+
+/* ---------- xlsx export / import (dependency-free OOXML + ZIP) ---------- */
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function concatUint8(arrs) {
+  const total = arrs.reduce((s, a) => s + a.length, 0);
+  const out = new Uint8Array(total);
+  let o = 0;
+  arrs.forEach(a => { out.set(a, o); o += a.length; });
+  return out;
+}
+function buildZip(files) {
+  const encoder = new TextEncoder();
+  const localParts = [], centralParts = [];
+  let offset = 0;
+  const dosTime = 0, dosDate = 0x21;
+
+  files.forEach(f => {
+    const nameBytes = encoder.encode(f.name);
+    const data = f.data;
+    const crc = crc32(data);
+    const size = data.length;
+
+    const local = new Uint8Array(30 + nameBytes.length + size);
+    const dv = new DataView(local.buffer);
+    dv.setUint32(0, 0x04034b50, true);
+    dv.setUint16(4, 20, true);
+    dv.setUint16(6, 0, true);
+    dv.setUint16(8, 0, true);
+    dv.setUint16(10, dosTime, true);
+    dv.setUint16(12, dosDate, true);
+    dv.setUint32(14, crc, true);
+    dv.setUint32(18, size, true);
+    dv.setUint32(22, size, true);
+    dv.setUint16(26, nameBytes.length, true);
+    dv.setUint16(28, 0, true);
+    local.set(nameBytes, 30);
+    local.set(data, 30 + nameBytes.length);
+    localParts.push(local);
+
+    const central = new Uint8Array(46 + nameBytes.length);
+    const cdv = new DataView(central.buffer);
+    cdv.setUint32(0, 0x02014b50, true);
+    cdv.setUint16(4, 20, true);
+    cdv.setUint16(6, 20, true);
+    cdv.setUint16(8, 0, true);
+    cdv.setUint16(10, 0, true);
+    cdv.setUint16(12, dosTime, true);
+    cdv.setUint16(14, dosDate, true);
+    cdv.setUint32(16, crc, true);
+    cdv.setUint32(20, size, true);
+    cdv.setUint32(24, size, true);
+    cdv.setUint16(28, nameBytes.length, true);
+    cdv.setUint16(30, 0, true);
+    cdv.setUint16(32, 0, true);
+    cdv.setUint16(34, 0, true);
+    cdv.setUint16(36, 0, true);
+    cdv.setUint32(38, 0, true);
+    cdv.setUint32(42, offset, true);
+    central.set(nameBytes, 46);
+    centralParts.push(central);
+
+    offset += local.length;
+  });
+
+  const centralStart = offset;
+  const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+
+  const end = new Uint8Array(22);
+  const edv = new DataView(end.buffer);
+  edv.setUint32(0, 0x06054b50, true);
+  edv.setUint16(8, files.length, true);
+  edv.setUint16(10, files.length, true);
+  edv.setUint32(12, centralSize, true);
+  edv.setUint32(16, centralStart, true);
+
+  return concatUint8([...localParts, ...centralParts, end]);
+}
+async function parseZip(buf) {
+  const dv = new DataView(buf);
+  let eocdOffset = -1;
+  for (let i = buf.byteLength - 22; i >= 0; i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocdOffset = i; break; }
+  }
+  if (eocdOffset < 0) throw new Error('유효한 zip/xlsx 파일이 아닙니다.');
+  const entryCount = dv.getUint16(eocdOffset + 10, true);
+  const centralStart = dv.getUint32(eocdOffset + 16, true);
+
+  const files = {};
+  let p = centralStart;
+  for (let i = 0; i < entryCount; i++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true);
+    const compSize = dv.getUint32(p + 20, true);
+    const nameLen = dv.getUint16(p + 28, true);
+    const extraLen = dv.getUint16(p + 30, true);
+    const commentLen = dv.getUint16(p + 32, true);
+    const localOffset = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(new Uint8Array(buf, p + 46, nameLen));
+
+    const lNameLen = dv.getUint16(localOffset + 26, true);
+    const lExtraLen = dv.getUint16(localOffset + 28, true);
+    const dataStart = localOffset + 30 + lNameLen + lExtraLen;
+    const raw = new Uint8Array(buf, dataStart, compSize);
+
+    let data;
+    if (method === 0) {
+      data = raw.slice();
+    } else if (method === 8) {
+      if (!window.DecompressionStream) throw new Error('이 브라우저는 압축된 xlsx를 지원하지 않습니다. 최신 Chrome/Edge를 사용해 주세요.');
+      const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      data = new Uint8Array(await new Response(stream).arrayBuffer());
+    } else {
+      throw new Error('지원하지 않는 압축 방식입니다.');
+    }
+    files[name] = data;
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  return files;
+}
+
+function xmlEscape(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
+}
+function colLetter(n) {
+  let s = '';
+  while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
+  return s;
+}
+function buildSheetXml(items) {
+  const headers = ['품명', '수량', 'L(cm)', 'W(cm)', 'H(cm)', '단중(kg)', 'OOG', 'Stackable'];
+  const rows = [headers, ...items.map(it => [it.desc, it.qty, it.L, it.W, it.H, it.weight, it.oog ? 'Y' : 'N', it.stackable ? 'Y' : 'N'])];
+
+  const rowsXml = rows.map((row, ri) => {
+    const r = ri + 1;
+    const cells = row.map((val, ci) => {
+      const ref = colLetter(ci + 1) + r;
+      if (val === '' || val === undefined || val === null) return '';
+      if (typeof val === 'number') return `<c r="${ref}"><v>${val}</v></c>`;
+      return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(val)}</t></is></c>`;
+    }).join('');
+    return `<row r="${r}">${cells}</row>`;
+  }).join('');
+
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rowsXml}</sheetData></worksheet>`;
+}
+const CONTENT_TYPES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`;
+const RELS_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+const WORKBOOK_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="CLP" sheetId="1" r:id="rId1"/></sheets></workbook>`;
+const WORKBOOK_RELS_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`;
+
+function exportXlsx() {
+  const enc = new TextEncoder();
+  const files = [
+    { name: '[Content_Types].xml', data: enc.encode(CONTENT_TYPES_XML) },
+    { name: '_rels/.rels', data: enc.encode(RELS_XML) },
+    { name: 'xl/workbook.xml', data: enc.encode(WORKBOOK_XML) },
+    { name: 'xl/_rels/workbook.xml.rels', data: enc.encode(WORKBOOK_RELS_XML) },
+    { name: 'xl/worksheets/sheet1.xml', data: enc.encode(buildSheetXml(state.items)) },
+  ];
+  const blob = new Blob([buildZip(files)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `CLP_화물목록_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+async function importXlsx(file) {
+  const buf = await file.arrayBuffer();
+  const files = await parseZip(buf);
+  const sheetBytes = files['xl/worksheets/sheet1.xml'];
+  if (!sheetBytes) throw new Error('시트를 찾을 수 없습니다 (xl/worksheets/sheet1.xml 없음).');
+  const xmlText = new TextDecoder('utf-8').decode(sheetBytes);
+
+  let sharedStrings = [];
+  if (files['xl/sharedStrings.xml']) {
+    const ssDoc = new DOMParser().parseFromString(new TextDecoder('utf-8').decode(files['xl/sharedStrings.xml']), 'application/xml');
+    sharedStrings = Array.from(ssDoc.getElementsByTagName('si')).map(si => si.textContent);
+  }
+
+  const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+  const grid = {};
+  Array.from(doc.getElementsByTagName('row')).forEach(rowEl => {
+    const r = parseInt(rowEl.getAttribute('r'), 10);
+    Array.from(rowEl.getElementsByTagName('c')).forEach(c => {
+      const ref = c.getAttribute('r');
+      const col = ref.match(/[A-Z]+/)[0];
+      const type = c.getAttribute('t');
+      let value;
+      if (type === 's') {
+        const vEl = c.getElementsByTagName('v')[0];
+        value = sharedStrings[parseInt(vEl ? vEl.textContent : '0', 10)] ?? '';
+      } else if (type === 'inlineStr') {
+        const tEl = c.getElementsByTagName('t')[0];
+        value = tEl ? tEl.textContent : '';
+      } else {
+        const vEl = c.getElementsByTagName('v')[0];
+        value = vEl ? parseFloat(vEl.textContent) : '';
+      }
+      grid[r] = grid[r] || {};
+      grid[r][col] = value;
+    });
+  });
+
+  const rowsSorted = Object.keys(grid).map(Number).sort((a, b) => a - b);
+  let headerRow = null;
+  const dataRows = [];
+  rowsSorted.forEach(r => {
+    const row = grid[r];
+    if (row['A'] === '품명') { headerRow = r; return; }
+    if (headerRow !== null && r > headerRow) {
+      if (row['A'] === undefined || row['A'] === '') return;
+      dataRows.push({
+        desc: String(row['A'] || ''),
+        qty: Number(row['B']) || 1,
+        L: Number(row['C']) || 0,
+        W: Number(row['D']) || 0,
+        H: Number(row['E']) || 0,
+        weight: Number(row['F']) || 0,
+        oog: (row['G'] === 'Y' || row['G'] === true),
+        stackable: (row['H'] === 'Y' || row['H'] === true),
+      });
+    }
+  });
+
+  if (!dataRows.length) throw new Error('불러올 화물 데이터가 없습니다.');
+  state.items = dataRows.map(it => newItem(it));
+  renderAll();
+}
+
+document.getElementById('exportBtn').addEventListener('click', exportXlsx);
+document.getElementById('importBtn').addEventListener('click', () => document.getElementById('importFile').click());
+document.getElementById('importFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    await importXlsx(file);
+  } catch (err) {
+    alert('Excel 파일을 읽을 수 없습니다: ' + err.message);
+  }
+});
+
+/* ---------- init ---------- */
+
+renderRefTable();
+applyRotation();
+renderAll();
+</script>
+</body>
+</html>
