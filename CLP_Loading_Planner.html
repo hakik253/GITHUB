@@ -5,72 +5,107 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CLP 컨테이너 로딩 플래너</title>
 <style>
-  :root {
-    --surface-1:      #fcfcfb;
-    --page-plane:     #f9f9f7;
-    --text-primary:   #0b0b0b;
-    --text-secondary: #52514e;
-    --muted:          #898781;
-    --gridline:       #e1e0d9;
-    --baseline:       #c3c2b7;
-    --border:         rgba(11,11,11,0.10);
+  @font-face {
+    font-family: 'HSHyosung';
+    src: url('fonts/HSHyosung-Light.ttf') format('truetype');
+    font-weight: 300;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: 'HSHyosung';
+    src: url('fonts/HSHyosung-Medium.ttf') format('truetype');
+    font-weight: 500;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: 'HSHyosung';
+    src: url('fonts/HSHyosung-Bold.ttf') format('truetype');
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+  }
 
-    --series-1: #2a78d6;
+  :root {
+    /* HS Hyosung CI */
+    --hs-navy:       #06038D;
+    --hs-gold:       #FF7F0B;
+    --hs-blue:       #3E75FF;
+    --hs-lightblue:  #C5D6FF;
+    --hs-green:      #00E600;
+
+    --surface-1:      #ffffff;
+    --page-plane:     #C5D6FF;
+    --text-primary:   #06038D;
+    --text-secondary: #3b3a6f;
+    --muted:          #6b6ba0;
+    --gridline:       #dbe4fb;
+    --baseline:       #9fb3e8;
+    --border:         rgba(6,3,141,0.14);
+
+    --series-1: #3E75FF;
     --series-2: #1baf7a;
-    --series-3: #eda100;
+    --series-3: #FF7F0B;
     --series-4: #008300;
     --series-5: #4a3aa7;
     --series-6: #e34948;
     --series-7: #e87ba4;
-    --series-8: #eb6834;
+    --series-8: #06038D;
 
-    --good: #0ca30c;
-    --warning: #fab219;
+    --good: #00A300;
+    --warning: #FF7F0B;
     --serious: #ec835a;
     --critical: #d03b3b;
+    --better: #00E600;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --surface-1:      #1a1a19;
-      --page-plane:     #0d0d0d;
+      --surface-1:      #100d9e;
+      --page-plane:     #06038D;
       --text-primary:   #ffffff;
-      --text-secondary: #c3c2b7;
-      --muted:          #898781;
-      --gridline:       #2c2c2a;
-      --baseline:       #383835;
-      --border:         rgba(255,255,255,0.10);
+      --text-secondary: #C5D6FF;
+      --muted:          #a7b8ee;
+      --gridline:       rgba(255,255,255,0.14)  ;
+      --baseline:       #4a5fc7;
+      --border:         rgba(255,255,255,0.16);
 
-      --series-1: #3987e5;
+      --series-1: #6e97ff;
       --series-2: #199e70;
-      --series-3: #c98500;
-      --series-4: #008300;
+      --series-3: #FF7F0B;
+      --series-4: #3fce3f;
       --series-5: #9085e9;
       --series-6: #e66767;
       --series-7: #d55181;
-      --series-8: #d95926;
+      --series-8: #C5D6FF;
 
-      --good: #0ca30c;
-      --warning: #fab219;
+      --good: #00E600;
+      --warning: #FF7F0B;
       --serious: #ec835a;
-      --critical: #d03b3b;
+      --critical: #ff6b6b;
+      --better: #00E600;
     }
   }
 
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-family: 'HSHyosung', system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-weight: 300;
     background: var(--page-plane);
     color: var(--text-primary);
   }
+  h1, h2, h3, .headline, .btn, th, label { font-weight: 500; }
   .app {
     max-width: 1180px;
     margin: 0 auto;
     padding: 24px 20px 80px;
   }
   header h1 {
-    font-size: 20px;
+    font-size: 21px;
+    font-weight: 700;
     margin: 0 0 2px;
+    color: var(--text-primary);
   }
   header p {
     margin: 0 0 20px;
@@ -83,11 +118,28 @@
     border-radius: 10px;
     padding: 16px 18px;
     margin-bottom: 16px;
+    box-shadow: 0 1px 2px rgba(6,3,141,0.06);
   }
   section > h2 {
     font-size: 14px;
+    font-weight: 700;
     margin: 0 0 12px;
     color: var(--text-primary);
+    border-left: 3px solid var(--hs-blue);
+    padding-left: 8px;
+  }
+  .better-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--better);
+    color: #06038D;
+    font-weight: 700;
+    font-size: 11px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    margin-right: 8px;
+    vertical-align: middle;
   }
   table {
     width: 100%;
@@ -131,16 +183,24 @@
   }
   .btn {
     border: 1px solid var(--border);
-    background: var(--page-plane);
+    background: var(--surface-1);
     color: var(--text-primary);
     border-radius: 7px;
     padding: 7px 12px;
     font-size: 13px;
+    font-weight: 500;
     cursor: pointer;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .btn:hover { border-color: var(--hs-blue); }
+  .btn:focus-visible, input:focus-visible, select:focus-visible {
+    outline: none;
+    border-color: var(--hs-blue);
+    box-shadow: 0 0 0 3px rgba(62,117,255,0.25);
   }
   .btn.primary {
-    background: var(--series-1);
-    border-color: var(--series-1);
+    background: var(--hs-blue);
+    border-color: var(--hs-blue);
     color: #fff;
   }
   .btn.danger { color: var(--critical); }
@@ -673,8 +733,8 @@ function renderPlan() {
   const counts = {};
   result.bins.forEach(b => counts[b.key] = (counts[b.key] || 0) + 1);
   const parts = Object.keys(counts).map(k => `${LABEL[k]} × ${counts[k]}`);
-  document.getElementById('planHeadline').textContent = result.bins.length
-    ? `추천 조합: ${parts.join(' + ')}  (총 ${result.bins.length}대)`
+  document.getElementById('planHeadline').innerHTML = result.bins.length
+    ? `<span class="better-badge">★ Better</span>추천 조합: ${escapeAttr(parts.join(' + '))}  (총 ${result.bins.length}대)`
     : '화물을 입력하면 추천 조합이 계산됩니다.';
 
   const tbody = document.getElementById('planBinsBody');
