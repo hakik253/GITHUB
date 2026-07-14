@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "clp-static-server",
+      "runtimeExecutable": "powershell.exe",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-ExecutionPolicy", "Bypass",
+        "-File", "C:\\Users\\HS2016~1\\AppData\\Local\\Temp\\claude\\D--ProgramData-Aegis4-Secure-Claude---\\e8b80fba-7203-4708-833c-bc866015e2f2\\scratchpad\\static_server.ps1",
+        "-Root", "D:\\ProgramData\\Aegis4\\Secure\\Claude\\코드",
+        "-Port", "8791"
+      ],
+      "port": 8791
+    }
+  ]
+}
