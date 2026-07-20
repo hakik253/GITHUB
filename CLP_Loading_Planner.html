@@ -101,6 +101,24 @@
     margin: 0 auto;
     padding: 24px 20px 80px;
   }
+  .brand-mark {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.14em;
+    color: var(--text-primary);
+    margin-bottom: 8px;
+  }
+  .brand-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    background: var(--hs-gold);
+    display: inline-block;
+    flex: none;
+  }
   header h1 {
     font-size: 21px;
     font-weight: 700;
@@ -212,6 +230,11 @@
     align-items: center;
   }
   select.btn { cursor: pointer; }
+  .paste-hint {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-top: 8px;
+  }
 
   .ref-table td, .ref-table th { font-variant-numeric: tabular-nums; }
 
@@ -362,6 +385,7 @@
 <body>
 <div class="app">
   <header>
+    <div class="brand-mark"><span class="brand-dot"></span>HS HYOSUNG</div>
     <h1>CLP 컨테이너 로딩 플래너</h1>
     <p>화물 목록만 입력하면 DRY / Flat Rack(FR)을 조합해 최소 컨테이너 수량을 자동 계산합니다. OOG(초과 화물) 대응 포함.</p>
   </header>
@@ -385,6 +409,7 @@
       </thead>
       <tbody id="cargoBody"></tbody>
     </table>
+    <div class="paste-hint no-print">Excel에서 표(셀 범위)를 복사한 뒤, 아래 표의 임의의 셀을 클릭하고 Ctrl+V로 붙여넣으면 여러 줄이 한 번에 채워집니다.</div>
     <div class="toolbar no-print">
       <button class="btn primary" id="addRowBtn">+ 화물 추가</button>
       <button class="btn" id="sampleBtn">예시 데이터 불러오기</button>
@@ -500,16 +525,17 @@ function renderCargoTable() {
     const needsOOG = itemNeedsOOG(item);
     if (needsOOG && !item.oog) tr.classList.add('row-warn');
 
+    tr.dataset.id = item.id;
     tr.innerHTML = `
       <td><span class="swatch" style="background:${colorVarFor(item.id)}"></span></td>
-      <td><input type="text" data-field="desc" value="${escapeAttr(item.desc)}" placeholder="품명"></td>
-      <td><input type="number" data-field="qty" min="1" value="${item.qty}"></td>
-      <td><input type="number" data-field="L" min="1" value="${item.L}"></td>
-      <td><input type="number" data-field="W" min="1" value="${item.W}"></td>
-      <td><input type="number" data-field="H" min="1" value="${item.H}"></td>
-      <td><input type="number" data-field="weight" min="0" value="${item.weight}"></td>
-      <td class="oog-cell"><input type="checkbox" data-field="oog" ${item.oog ? 'checked' : ''}></td>
-      <td class="oog-cell"><input type="checkbox" data-field="stackable" ${item.stackable ? 'checked' : ''}></td>
+      <td><input type="text" data-field="desc" data-col="0" value="${escapeAttr(item.desc)}" placeholder="품명"></td>
+      <td><input type="number" data-field="qty" data-col="1" min="1" value="${item.qty}"></td>
+      <td><input type="number" data-field="L" data-col="2" min="1" value="${item.L}"></td>
+      <td><input type="number" data-field="W" data-col="3" min="1" value="${item.W}"></td>
+      <td><input type="number" data-field="H" data-col="4" min="1" value="${item.H}"></td>
+      <td><input type="number" data-field="weight" data-col="5" min="0" value="${item.weight}"></td>
+      <td class="oog-cell"><input type="checkbox" data-field="oog" data-col="6" ${item.oog ? 'checked' : ''}></td>
+      <td class="oog-cell"><input type="checkbox" data-field="stackable" data-col="7" ${item.stackable ? 'checked' : ''}></td>
       <td><button class="btn danger no-print" data-action="del">삭제</button></td>
     `;
     body.appendChild(tr);
@@ -534,6 +560,55 @@ function renderCargoTable() {
     });
   });
 }
+
+/* ---------- paste from Excel grid ---------- */
+
+const PASTE_COLUMNS = ['desc', 'qty', 'L', 'W', 'H', 'weight', 'oog', 'stackable'];
+const PASTE_NUMERIC = new Set(['qty', 'L', 'W', 'H', 'weight']);
+const PASTE_BOOL = new Set(['oog', 'stackable']);
+
+function parsePasteBool(text) {
+  const t = text.trim().toUpperCase();
+  return t === 'Y' || t === 'YES' || t === 'TRUE' || t === '1' || t === 'O' || t === '예';
+}
+
+function applyPasteCell(item, colIndex, rawText) {
+  const field = PASTE_COLUMNS[colIndex];
+  if (!field) return;
+  const text = rawText.trim();
+  if (PASTE_NUMERIC.has(field)) {
+    item[field] = parseFloat(text.replace(/,/g, '')) || 0;
+  } else if (PASTE_BOOL.has(field)) {
+    item[field] = parsePasteBool(text);
+  } else {
+    item[field] = text;
+  }
+}
+
+document.getElementById('cargoBody').addEventListener('paste', (e) => {
+  const input = e.target.closest('input[data-col]');
+  if (!input) return;
+  const text = (e.clipboardData || window.clipboardData).getData('text');
+  if (!text || (!text.includes('\t') && !text.includes('\n'))) return;
+  e.preventDefault();
+
+  const tr = input.closest('tr');
+  const startRow = state.items.findIndex(i => i.id === parseInt(tr.dataset.id, 10));
+  const startCol = parseInt(input.dataset.col, 10);
+  const gridRows = text.replace(/\r/g, '').split('\n').filter(r => r.length > 0);
+
+  gridRows.forEach((rowText, ri) => {
+    const cells = rowText.split('\t');
+    let item = state.items[startRow + ri];
+    if (!item) {
+      item = newItem({});
+      state.items.push(item);
+    }
+    cells.forEach((cellText, ci) => applyPasteCell(item, startCol + ci, cellText));
+  });
+
+  renderAll();
+});
 
 /* ---------- reference spec table ---------- */
 
